@@ -142,6 +142,7 @@ document.addEventListener("paste", (e) => { const f = [...e.clipboardData.files]
 
 $("#gerar").onclick = async () => {
   if (!arquivo) return;
+  if (!lerToken()) { $("#modal").classList.add("on"); $("#prog").className = "erro"; $("#prog").textContent = "Configure o token do Hugging Face antes de gerar (sem ele a cota não dá nem para 1 modelo)."; return; }
   const op = { resolucao: qual(), textura: tex() };
   const escolha = $("#motor").value;
   const fila = escolha === "auto" ? MOTORES : MOTORES.filter((m) => m.id === escolha);
@@ -168,7 +169,7 @@ $("#gerar").onclick = async () => {
     } catch (e) {
       const msg = String(e?.message || e);
       const cota = ERROS_COTA.some((t) => msg.toLowerCase().includes(t));
-      erros.push(`${motor.nome}: ${cota ? "cota esgotada" : msg.slice(0, 160)}`);
+      erros.push(`${motor.nome}: ${msg.slice(0, 220)}`);
       log(`${motor.nome} ${cota ? "sem cota" : "falhou"}, tentando o próximo...`);
     }
   }
@@ -179,7 +180,7 @@ $("#gerar").onclick = async () => {
     $("#prog").textContent = `Pronto em ${Math.round((Date.now() - inicio) / 1000)}s com ${item.motor}`;
     await carregarHist(); abrir(item);
   } else {
-    $("#prog").className = "erro"; $("#prog").textContent = erros.join(" | ") || "Falhou";
+    $("#prog").className = "erro"; $("#prog").innerHTML = (erros.length ? erros : ["Falhou"]).map((e) => `• ${e.replace(/</g, "&lt;")}`).join("<br>");
     if (!atual) $("#vazio").style.display = "";
   }
   status();
