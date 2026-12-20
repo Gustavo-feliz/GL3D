@@ -1,5 +1,6 @@
 import { Client, handle_file } from "./lib/gradio-browser.js";
 
+const COLAB = { id: "colab", nome: "Meu Colab (Hunyuan3D-2)", colab: true, pre: [], gen: ["/generation_all", "/shape_generation"] };
 const MOTORES = [
   { id: "trellis2", pro: true, nome: "TRELLIS.2 (Microsoft) — só HF PRO", space: "microsoft/TRELLIS.2", pre: ["/preprocess_image"], gen: ["/generate_glb"] },
   { id: "hunyuan21", nome: "Hunyuan3D 2.1 (Tencent)", space: "tencent/Hunyuan3D-2.1", pre: [], gen: ["/generation_all", "/shape_generation"] },
@@ -29,8 +30,10 @@ const salvar = (item) => tx("readwrite", (s) => s.put(item));
 const apagar = (id) => tx("readwrite", (s) => s.delete(id));
 
 /* ---------- Token ---------- */
-const lerToken = () => { try { return localStorage.getItem("hf_token") || ""; } catch { return ""; } };
-const gravarToken = (t) => { try { localStorage.setItem("hf_token", t); } catch {} };
+const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const lerToken = () => ler("hf_token");
+const lerColab = () => ler("colab_url").replace(/\/+$/, "");
 
 /* ---------- Motores ---------- */
 function valor(p, op) {
@@ -63,6 +66,17 @@ function achar(v, exts) {
   }
   return null;
 }
+function todos(v, exts, acc = []) {
+  if (!v) return acc;
+  if (typeof v === "string") { if (exts.some((e) => v.toLowerCase().split("?")[0].endsWith(e))) acc.push({ url: v }); return acc; }
+  if (Array.isArray(v)) { v.forEach((x) => todos(x, exts, acc)); return acc; }
+  if (typeof v === "object") {
+    const nome = (v.orig_name || v.path || v.url || "").toLowerCase();
+    if ((v.url || v.path) && exts.some((e) => nome.endsWith(e))) { acc.push(v); return acc; }
+    Object.values(v).forEach((x) => todos(x, exts, acc));
+  }
+  return acc;
+}
 const endpoint = (info, cands) => {
   const n = info.named_endpoints || {};
   const c = cands.find((x) => n[x]);
@@ -82,8 +96,10 @@ async function rodar(cliente, nome, args, log) {
 }
 
 async function gerar(motor, img, op, log) {
-  const token = lerToken();
-  const cliente = await Client.connect(motor.space, { events: ["data", "status"], ...(token ? { token } : {}) });
+  const token = motor.colab ? "" : lerToken();
+  const alvo = motor.colab ? lerColab() : motor.space;
+  if (!alvo) throw new Error("Cole o link do Colab em Configurações");
+  const cliente = await Client.connect(alvo, { events: ["data", "status"], ...(token ? { token } : {}) });
   const info = await cliente.view_api();
   if (info.named_endpoints?.["/start_session"]) { try { await cliente.predict("/start_session", []); } catch {} }
 
@@ -100,7 +116,8 @@ async function gerar(motor, img, op, log) {
   if (!nGen) throw new Error("API do motor mudou (endpoint não encontrado)");
   log("Gerando modelo 3D...");
   const saida = await rodar(cliente, nGen, montarArgs(pGen, imagem, op), log);
-  const arq = achar(saida, [".glb"]);
+  const glbs = todos(saida, [".glb"]);
+  const arq = glbs.find((g) => /textured/i.test(g.orig_name || g.path || g.url || "")) || glbs[glbs.length - 1];
   if (!arq) throw new Error("O motor não retornou um .glb");
 
   log("Baixando modelo...");
@@ -117,14 +134,17 @@ function seg(id) {
 }
 const qual = seg("#qual"), tex = seg("#tex");
 
+$("#motor").insertAdjacentHTML("beforeend", `<option value="colab">${COLAB.nome}</option>`);
 MOTORES.forEach((m) => $("#motor").insertAdjacentHTML("beforeend", `<option value="${m.id}">${m.nome}</option>`));
-$("#motor").onchange = () => { const v = $("#motor").value; $("#campoQual").style.display = v === "auto" || v === "trellis2" ? "" : "none"; };
+$("#motor").onchange = () => { $("#campoQual").style.display = $("#motor").value === "trellis2" ? "" : "none"; };
+$("#motor").onchange();
 
 async function status() {
   const hoje = new Date().toLocaleDateString("sv");
   const n = (await listar()).filter((i) => i.data.startsWith(hoje)).length;
   $("#hoje").textContent = `Hoje: ${n} geraç${n === 1 ? "ão" : "ões"}`;
-  $("#abrirToken").textContent = lerToken() ? "Token HF ✓" : "⚠ Configurar token HF";
+  $("#abrirToken").textContent = `Configurações ${lerToken() ? "· HF ✓" : ""}${lerColab() ? " · Colab ✓" : ""}`.trim();
+  if (!lerToken() && !lerColab()) $("#abrirToken").textContent = "⚠ Configurações";
 }
 
 function escolher(f) {
@@ -142,10 +162,13 @@ document.addEventListener("paste", (e) => { const f = [...e.clipboardData.files]
 
 $("#gerar").onclick = async () => {
   if (!arquivo) return;
-  if (!lerToken()) { $("#modal").classList.add("on"); $("#prog").className = "erro"; $("#prog").textContent = "Configure o token do Hugging Face antes de gerar (sem ele a cota não dá nem para 1 modelo)."; return; }
+  if (!lerToken() && !lerColab()) { $("#modal").classList.add("on"); $("#prog").className = "erro"; $("#prog").textContent = "Configure o token do Hugging Face ou o link do Colab antes de gerar."; return; }
   const op = { resolucao: qual(), textura: tex() };
   const escolha = $("#motor").value;
-  const fila = escolha === "auto" ? MOTORES.filter((m) => !m.pro) : MOTORES.filter((m) => m.id === escolha);
+  const todosMotores = [COLAB, ...MOTORES];
+  const fila = escolha === "auto"
+    ? [...(lerColab() ? [COLAB] : []), ...(lerToken() ? MOTORES.filter((m) => !m.pro) : [])]
+    : todosMotores.filter((m) => m.id === escolha);
   const inicio = Date.now();
   let msgAtual = "Conectando...";
   const log = (m) => { msgAtual = m; };
@@ -167,7 +190,8 @@ $("#gerar").onclick = async () => {
       await salvar(item);
       break;
     } catch (e) {
-      const msg = String(e?.message || e);
+      let msg = String(e?.message || e);
+      if (motor.colab && /fetch|network|metadata|connect/i.test(msg)) msg = "Colab desligado ou link expirado — rode o notebook de novo e cole o link novo";
       const cota = ERROS_COTA.some((t) => msg.toLowerCase().includes(t));
       erros.push(`${motor.nome}: ${msg.slice(0, 220)}`);
       log(`${motor.nome} ${cota ? "sem cota" : "falhou"}, tentando o próximo...`);
@@ -237,9 +261,9 @@ $("#bArgila").onclick = () => {
   });
 };
 
-$("#abrirToken").onclick = () => { $("#tokenIn").value = lerToken(); $("#modal").classList.add("on"); };
+$("#abrirToken").onclick = () => { $("#tokenIn").value = lerToken(); $("#colabIn").value = lerColab(); $("#modal").classList.add("on"); };
 $("#fecharToken").onclick = () => $("#modal").classList.remove("on");
-$("#salvarToken").onclick = () => { gravarToken($("#tokenIn").value.trim()); $("#modal").classList.remove("on"); status(); };
+$("#salvarToken").onclick = () => { gravar("hf_token", $("#tokenIn").value.trim()); gravar("colab_url", $("#colabIn").value.trim()); $("#modal").classList.remove("on"); status(); };
 
 await status();
 await carregarHist();

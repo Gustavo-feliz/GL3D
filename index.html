@@ -64,7 +64,7 @@ aside.dir{border-left:0;border-top:1px solid var(--borda)}#hist{grid-template-co
   <div class="logo">GL<span>/&gt;</span> 3D</div>
   <div class="topo">
     <span class="chip" id="hoje">Hoje: 0</span>
-    <button class="btn-sec" id="abrirToken">Token HF</button>
+    <button class="btn-sec" id="abrirToken">Configurações</button>
   </div>
 </header>
 
@@ -115,6 +115,9 @@ aside.dir{border-left:0;border-top:1px solid var(--borda)}#hist{grid-template-co
   <span>Com uma conta grátis logada, sua cota diária sobe. Crie um token do tipo <b>Read</b> em
   <a href="https://huggingface.co/settings/tokens" target="_blank">huggingface.co/settings/tokens</a> e cole aqui. Ele fica salvo só neste navegador.</span>
   <input id="tokenIn" type="password" placeholder="hf_...">
+  <b style="font-size:15px;margin-top:8px">Meu Colab (sem a cota do Hugging Face)</b>
+  <span>Abra o <a href="https://colab.research.google.com/github/Gustavo-feliz/GL3D/blob/main/colab/GL3D_Colab.ipynb" target="_blank">notebook no Colab</a>, mude para GPU T4 e clique em Executar tudo. Cole aqui o link <i>trycloudflare.com</i> que aparecer. O link muda toda vez que você liga o Colab.</span>
+  <input id="colabIn" type="url" placeholder="https://....trycloudflare.com">
   <div style="display:flex;gap:8px;padding:0;border:0;width:auto;flex-direction:row;background:none">
     <button class="btn-sec" id="salvarToken" style="background:var(--ama);color:#111;font-weight:700">Salvar</button>
     <button class="btn-sec" id="fecharToken">Fechar</button>
