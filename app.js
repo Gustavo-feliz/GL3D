@@ -1,7 +1,7 @@
 import { Client, handle_file } from "./lib/gradio-browser.js";
 
 const MOTORES = [
-  { id: "trellis2", nome: "TRELLIS.2 (Microsoft)", space: "microsoft/TRELLIS.2", pre: ["/preprocess_image"], gen: ["/generate_glb"] },
+  { id: "trellis2", pro: true, nome: "TRELLIS.2 (Microsoft) — só HF PRO", space: "microsoft/TRELLIS.2", pre: ["/preprocess_image"], gen: ["/generate_glb"] },
   { id: "hunyuan21", nome: "Hunyuan3D 2.1 (Tencent)", space: "tencent/Hunyuan3D-2.1", pre: [], gen: ["/generation_all", "/shape_generation"] },
   { id: "trellis", nome: "TRELLIS v1 (Microsoft)", space: "trellis-community/TRELLIS", pre: ["/preprocess_image"], gen: ["/generate_and_extract_glb", "/image_to_3d"] },
 ];
@@ -145,7 +145,7 @@ $("#gerar").onclick = async () => {
   if (!lerToken()) { $("#modal").classList.add("on"); $("#prog").className = "erro"; $("#prog").textContent = "Configure o token do Hugging Face antes de gerar (sem ele a cota não dá nem para 1 modelo)."; return; }
   const op = { resolucao: qual(), textura: tex() };
   const escolha = $("#motor").value;
-  const fila = escolha === "auto" ? MOTORES : MOTORES.filter((m) => m.id === escolha);
+  const fila = escolha === "auto" ? MOTORES.filter((m) => !m.pro) : MOTORES.filter((m) => m.id === escolha);
   const inicio = Date.now();
   let msgAtual = "Conectando...";
   const log = (m) => { msgAtual = m; };
