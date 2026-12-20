@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador 3D</title>
+<script type="module" src="/static/model-viewer.min.js"></script>
+<style>
+:root{--bg:#0e0e11;--painel:#17171c;--card:#1f1f26;--borda:#2a2a33;--txt:#e8e8ee;--sub:#8b8b98;--ama:#ffd21f;--roxo:#7b5cff}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,Segoe UI,sans-serif}
+body{background:var(--bg);color:var(--txt);height:100vh;display:grid;grid-template-columns:300px 1fr 280px;grid-template-rows:56px 1fr;overflow:hidden}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--borda)}
+.logo{font-weight:800;letter-spacing:2px;font-size:18px}.logo span{color:var(--ama)}
+.topo{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--sub)}
+.chip{background:var(--card);border:1px solid var(--borda);padding:6px 12px;border-radius:20px;color:var(--txt)}
+button{cursor:pointer;border:none;font:inherit;color:inherit}
+.btn-sec{background:var(--card);border:1px solid var(--borda);padding:6px 12px;border-radius:8px;font-size:13px}
+.btn-sec:hover{border-color:var(--roxo)}
+aside{background:var(--painel);padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
+aside.dir{border-left:1px solid var(--borda)}
+h3{font-size:13px;color:var(--sub);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+#drop{border:2px dashed var(--borda);border-radius:12px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--sub);font-size:13px;cursor:pointer;overflow:hidden;background:#fff0;position:relative;transition:.2s}
+#drop:hover,#drop.over{border-color:var(--roxo);color:var(--txt)}
+#drop img{width:100%;height:100%;object-fit:contain;background:#fff}
+label.campo{display:flex;flex-direction:column;gap:6px;font-size:13px}
+select{background:var(--card);border:1px solid var(--borda);color:var(--txt);padding:9px;border-radius:8px;font:inherit}
+.seg{display:flex;background:var(--card);border-radius:8px;padding:3px;border:1px solid var(--borda)}
+.seg button{flex:1;background:none;padding:7px;border-radius:6px;font-size:13px;color:var(--sub)}
+.seg button.on{background:#fff;color:#111;font-weight:600}
+#gerar{margin-top:auto;background:var(--ama);color:#111;font-weight:800;padding:14px;border-radius:24px;font-size:15px}
+#gerar:disabled{opacity:.45;cursor:not-allowed}
+#prog{font-size:12px;color:var(--sub);min-height:32px;line-height:1.4}
+#prog.erro{color:#ff6b6b}
+main{position:relative;background:radial-gradient(circle at 50% 40%,#2c2c35,#101014 75%)}
+model-viewer{width:100%;height:100%;--poster-color:transparent}
+#vazio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:14px;pointer-events:none}
+.barra{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:8px;background:#17171ccc;backdrop-filter:blur(8px);border:1px solid var(--borda);padding:8px;border-radius:14px}
+.barra button,.barra a{background:var(--card);padding:8px 14px;border-radius:9px;font-size:13px;color:var(--txt);text-decoration:none}
+.barra button.on{background:var(--roxo)}
+.barra a{background:var(--roxo);font-weight:600}
+.carregando{position:absolute;inset:0;display:none;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:#0e0e11aa}
+.carregando.on{display:flex}
+.spin{width:46px;height:46px;border:4px solid #ffffff22;border-top-color:var(--ama);border-radius:50%;animation:g 1s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+#hist{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--card);border:2px solid transparent;cursor:pointer}
+.item.ativo{border-color:var(--roxo)}
+.item img{width:100%;height:100%;object-fit:cover}
+.item small{position:absolute;left:0;right:0;bottom:0;background:#000a;font-size:10px;padding:3px 5px;color:#ccc}
+.item .x{position:absolute;top:4px;right:4px;background:#000b;width:22px;height:22px;border-radius:50%;font-size:12px;display:none}
+.item:hover .x{display:block}
+.modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:9}
+.modal.on{display:flex}
+.modal div{background:var(--painel);border:1px solid var(--borda);border-radius:14px;padding:24px;width:420px;display:flex;flex-direction:column;gap:12px;font-size:13px}
+.modal input{background:var(--card);border:1px solid var(--borda);color:var(--txt);padding:10px;border-radius:8px;font:inherit}
+.modal a{color:var(--ama)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">GL<span>/&gt;</span> 3D</div>
+  <div class="topo">
+    <span class="chip" id="hoje">Hoje: 0</span>
+    <button class="btn-sec" id="abrirToken">Token HF</button>
+  </div>
+</header>
+
+<aside>
+  <h3>Imagem</h3>
+  <div id="drop">Arraste uma imagem<br>ou clique para enviar</div>
+  <input type="file" id="arquivo" accept="image/*" hidden>
+
+  <label class="campo">Motor
+    <select id="motor"><option value="auto">Automático (troca se acabar a cota)</option></select>
+  </label>
+
+  <div class="campo" id="campoQual"><span style="font-size:13px">Qualidade (TRELLIS.2)</span>
+    <div class="seg" id="qual">
+      <button data-v="512" class="on">Rápida</button><button data-v="1024">Alta</button><button data-v="1536">Máxima</button>
+    </div>
+  </div>
+
+  <div class="campo"><span style="font-size:13px">Textura</span>
+    <div class="seg" id="tex">
+      <button data-v="1024">1K</button><button data-v="2048" class="on">2K</button><button data-v="4096">4K</button>
+    </div>
+  </div>
+
+  <div id="prog"></div>
+  <button id="gerar" disabled>Gerar</button>
+</aside>
+
+<main>
+  <model-viewer id="mv" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" tone-mapping="aces"></model-viewer>
+  <div id="vazio">Envie uma imagem e clique em Gerar</div>
+  <div class="carregando" id="carregando"><div class="spin"></div><div id="cMsg">Gerando...</div></div>
+  <div class="barra">
+    <button id="bGirar" class="on">Girar</button>
+    <button id="bArgila">Argila</button>
+    <button id="bLuz">Luz</button>
+    <a id="bBaixar" href="#" download>Baixar GLB</a>
+  </div>
+</main>
+
+<aside class="dir">
+  <h3>Histórico</h3>
+  <div id="hist"></div>
+</aside>
+
+<div class="modal" id="modal"><div>
+  <b style="font-size:15px">Token do Hugging Face</b>
+  <span>Com uma conta grátis logada, sua cota diária sobe. Crie um token do tipo <b>Read</b> em
+  <a href="https://huggingface.co/settings/tokens" target="_blank">huggingface.co/settings/tokens</a> e cole aqui. Ele fica salvo só no seu PC.</span>
+  <input id="tokenIn" type="password" placeholder="hf_...">
+  <div style="display:flex;gap:8px;padding:0;border:0;width:auto;flex-direction:row;background:none">
+    <button class="btn-sec" id="salvarToken" style="background:var(--ama);color:#111;font-weight:700">Salvar</button>
+    <button class="btn-sec" id="fecharToken">Fechar</button>
+  </div>
+</div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const mv=$('#mv');
+let arquivo=null,atual=null,argila=false,texturas=[];
+
+function seg(id){const el=$(id);el.onclick=e=>{if(e.target.dataset.v){[...el.children].forEach(b=>b.classList.remove('on'));e.target.classList.add('on')}};return()=>el.querySelector('.on').dataset.v}
+const qual=seg('#qual'),tex=seg('#tex');
+
+async function iniciar(){
+  const ms=await (await fetch('/api/motores')).json();
+  ms.forEach(m=>$('#motor').insertAdjacentHTML('beforeend',`<option value="${m.id}">${m.nome}</option>`));
+  $('#motor').onchange=()=>{const v=$('#motor').value;$('#campoQual').style.display=(v==='auto'||v==='trellis2')?'':'none'};
+  await status();await carregarHist();
+}
+async function status(){
+  const s=await (await fetch('/api/status')).json();
+  $('#hoje').textContent=`Hoje: ${s.hoje} geraç${s.hoje===1?'ão':'ões'}`;
+  if(!s.token)$('#abrirToken').textContent='⚠ Configurar token HF';
+  else $('#abrirToken').textContent='Token HF ✓';
+}
+
+function escolher(f){
+  if(!f||!f.type.startsWith('image/'))return;
+  arquivo=f;$('#drop').innerHTML=`<img src="${URL.createObjectURL(f)}">`;$('#gerar').disabled=false;
+}
+$('#drop').onclick=()=>$('#arquivo').click();
+$('#arquivo').onchange=e=>escolher(e.target.files[0]);
+['dragover','dragenter'].forEach(t=>$('#drop').addEventListener(t,e=>{e.preventDefault();$('#drop').classList.add('over')}));
+['dragleave','drop'].forEach(t=>$('#drop').addEventListener(t,e=>{e.preventDefault();$('#drop').classList.remove('over')}));
+$('#drop').addEventListener('drop',e=>escolher(e.dataTransfer.files[0]));
+document.addEventListener('paste',e=>{const f=[...e.clipboardData.files][0];if(f)escolher(f)});
+
+$('#gerar').onclick=async()=>{
+  if(!arquivo)return;
+  const fd=new FormData();
+  fd.append('imagem',arquivo);fd.append('motor',$('#motor').value);
+  fd.append('resolucao',qual());fd.append('textura',tex());
+  $('#gerar').disabled=true;$('#prog').className='';$('#carregando').classList.add('on');$('#vazio').style.display='none';
+  const {job}=await (await fetch('/api/gerar',{method:'POST',body:fd})).json();
+  const t=setInterval(async()=>{
+    const j=await (await fetch('/api/job/'+job)).json();
+    const msg=`${j.msg} (${j.tempo}s)`;$('#prog').textContent=msg;$('#cMsg').textContent=msg;
+    if(j.status==='ok'||j.status==='erro'){
+      clearInterval(t);$('#carregando').classList.remove('on');$('#gerar').disabled=false;
+      if(j.status==='ok'){$('#prog').textContent=`Pronto em ${j.tempo}s com ${j.item.motor}`;await carregarHist();abrir(j.item)}
+      else{$('#prog').className='erro';$('#prog').textContent=j.msg;if(!atual)$('#vazio').style.display=''}
+      status();
+    }
+  },2000);
+};
+
+function abrir(item){
+  atual=item;argila=false;$('#bArgila').classList.remove('on');
+  mv.src=item.modelo;$('#bBaixar').href=item.modelo;$('#vazio').style.display='none';
+  document.querySelectorAll('.item').forEach(e=>e.classList.toggle('ativo',e.dataset.id===item.id));
+}
+async function carregarHist(){
+  const h=await (await fetch('/api/historico')).json();
+  $('#hist').innerHTML=h.map(i=>`<div class="item${atual&&atual.id===i.id?' ativo':''}" data-id="${i.id}"><img src="${i.imagem}"><small>${i.motor.split(' (')[0]}</small><button class="x" data-del="${i.id}">✕</button></div>`).join('');
+  $('#hist').onclick=async e=>{
+    const del=e.target.dataset.del;
+    if(del){e.stopPropagation();if(confirm('Apagar este modelo?')){await fetch('/api/historico/'+del,{method:'DELETE'});if(atual&&atual.id===del){atual=null;mv.src='';$('#vazio').style.display=''}carregarHist()}return}
+    const el=e.target.closest('.item');if(el)abrir(h.find(i=>i.id===el.dataset.id));
+  };
+}
+
+$('#bGirar').onclick=()=>{mv.autoRotate=!mv.autoRotate;$('#bGirar').classList.toggle('on',mv.autoRotate)};
+$('#bLuz').onclick=()=>{const on=mv.exposure>1;mv.exposure=on?1:1.8;$('#bLuz').classList.toggle('on',!on)};
+mv.addEventListener('load',()=>{texturas=mv.model.materials.map(m=>({t:m.pbrMetallicRoughness.baseColorTexture.texture,c:[...m.pbrMetallicRoughness.baseColorFactor]}))});
+$('#bArgila').onclick=()=>{
+  if(!mv.model)return;argila=!argila;$('#bArgila').classList.toggle('on',argila);
+  mv.model.materials.forEach((m,i)=>{const p=m.pbrMetallicRoughness;
+    if(argila){p.baseColorTexture.setTexture(null);p.setBaseColorFactor([.75,.75,.78,1])}
+    else{p.baseColorTexture.setTexture(texturas[i].t);p.setBaseColorFactor(texturas[i].c)}});
+};
+
+$('#abrirToken').onclick=()=>$('#modal').classList.add('on');
+$('#fecharToken').onclick=()=>$('#modal').classList.remove('on');
+$('#salvarToken').onclick=async()=>{const fd=new FormData();fd.append('token',$('#tokenIn').value);await fetch('/api/token',{method:'POST',body:fd});$('#tokenIn').value='';$('#modal').classList.remove('on');status()};
+
+iniciar();
+</script>
+</body>
+</html>
